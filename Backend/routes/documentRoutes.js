@@ -4,6 +4,7 @@ const { uploadAndValidateDocument } = require("../middleware/uploadMiddleware");
 const {
   uploadDocument,
   listDocuments,
+  getDocumentById,
   previewDocument,
   downloadDocument,
   getDocumentAccessHistory,
@@ -19,6 +20,7 @@ router.get("/", listDocuments);
 router.get("/:id/preview", previewDocument);
 router.get("/:id/download", downloadDocument);
 router.get("/:id/history", getDocumentAccessHistory);
+router.get("/:id", getDocumentById);
 router.delete("/:id", deleteDocument);
 
 module.exports = router;

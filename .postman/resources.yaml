@@ -6,6 +6,9 @@ localResources:
   collections:
     - ../Backend/postman/TrustVault Authentication API
     - ../Backend/postman/TrustVault Documents API
+    - ../Backend/postman/TrustVault-Auth.postman_collection.json
+    - ../Backend/postman/TrustVault-Documents.postman_collection.json
+    - ../Backend/postman/TrustVault-Sharing.postman_collection.json
 
 # Each entry here maps a local resource to one or more corresponding objects in Postman Cloud
 

@@ -172,6 +172,38 @@ async function listDocuments(req, res, next) {
 }
 
 /**
+ * GET /api/documents/:id
+ * Returns safe document metadata for the owner or an authorized recipient.
+ */
+async function getDocumentById(req, res, next) {
+  try {
+    const authResult = await resolveAuthorizedDocument(
+      req.params.id,
+      req.user._id,
+      "view"
+    );
+
+    if (authResult.errorStatus) {
+      return res.status(authResult.errorStatus).json({
+        success: false,
+        message: authResult.errorMessage,
+      });
+    }
+
+    const { document, share } = authResult;
+    await document.populate("owner", "fullName email");
+
+    return res.status(200).json({
+      success: true,
+      accessRole: share ? share.permission : "owner",
+      document,
+    });
+  } catch (error) {
+    next(error);
+  }
+}
+
+/**
  * GET /api/documents/:id/preview
  * Previews an owned or shared document inline without forcing download.
  */
@@ -278,6 +310,7 @@ module.exports = {
   buildContentDisposition,
   uploadDocument,
   listDocuments,
+  getDocumentById,
   previewDocument,
   downloadDocument,
   getDocumentAccessHistory,

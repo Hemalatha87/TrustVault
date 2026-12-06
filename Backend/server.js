@@ -5,16 +5,39 @@ dotenv.config({ path: path.join(__dirname, ".env") });
 
 const express = require("express");
 const cors = require("cors");
+const helmet = require("helmet");
 const mongoose = require("mongoose");
 const { connectDB, getDbStatus } = require("./config/db");
 const { getMasterKey } = require("./services/encryptionService");
 
 const app = express();
 
+app.set("trust proxy", 1);
+
+// Security headers
+app.use(
+  helmet({
+    crossOriginResourcePolicy: { policy: "cross-origin" },
+  })
+);
+
 // Middleware
+const exposedHeaders = [
+  "Content-Disposition",
+  "X-RateLimit-Limit",
+  "X-RateLimit-Remaining",
+  "Retry-After",
+];
+
 const corsOptions = process.env.CLIENT_ORIGIN
-  ? { origin: process.env.CLIENT_ORIGIN.split(",").map((o) => o.trim()), credentials: true }
-  : {};
+  ? {
+      origin: process.env.CLIENT_ORIGIN.split(",").map((o) => o.trim()),
+      credentials: true,
+      exposedHeaders,
+    }
+  : {
+      exposedHeaders,
+    };
 
 app.use(cors(corsOptions));
 app.use(express.json({ limit: "10mb" }));

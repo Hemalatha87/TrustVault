@@ -60,7 +60,14 @@ const publicShareLinkLimiter = createRateLimiter({
   message: "Too many link access requests. Please try again later.",
 });
 
+const authRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: Number(process.env.AUTH_RATE_LIMIT_MAX) || 20,
+  message: "Too many authentication attempts. Please try again later.",
+});
+
 module.exports = {
   createRateLimiter,
   publicShareLinkLimiter,
+  authRateLimiter,
 };
