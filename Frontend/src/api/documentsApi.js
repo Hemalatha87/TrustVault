@@ -6,7 +6,6 @@ export async function uploadDocument(file, onUploadProgress) {
   formData.append("file", file);
 
   const { data } = await apiClient.post("/api/documents/upload", formData, {
-    headers: { "Content-Type": "multipart/form-data" },
     onUploadProgress: (event) => {
       if (onUploadProgress && event.total) {
         onUploadProgress(Math.round((event.loaded * 100) / event.total));
