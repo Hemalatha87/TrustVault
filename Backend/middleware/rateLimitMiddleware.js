@@ -66,8 +66,15 @@ const authRateLimiter = createRateLimiter({
   message: "Too many authentication attempts. Please try again later.",
 });
 
+const previewRateLimiter = createRateLimiter({
+  windowMs: 15 * 60 * 1000,
+  maxRequests: Number(process.env.PREVIEW_RATE_LIMIT_MAX) || 60,
+  message: "Too many preview requests. Please try again later.",
+});
+
 module.exports = {
   createRateLimiter,
   publicShareLinkLimiter,
   authRateLimiter,
+  previewRateLimiter,
 };

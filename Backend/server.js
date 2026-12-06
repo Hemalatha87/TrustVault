@@ -12,6 +12,10 @@ const { getMasterKey } = require("./services/encryptionService");
 
 const app = express();
 
+// Do not generate ETags for authenticated resources. Conditional requests still
+// run through authorization, but no document response should become a 304.
+app.set("etag", false);
+
 app.set("trust proxy", 1);
 
 // Security headers
@@ -27,6 +31,8 @@ const exposedHeaders = [
   "X-RateLimit-Limit",
   "X-RateLimit-Remaining",
   "Retry-After",
+  "X-Preview-Page",
+  "X-Preview-Page-Count",
 ];
 
 const corsOptions = process.env.CLIENT_ORIGIN
@@ -40,8 +46,8 @@ const corsOptions = process.env.CLIENT_ORIGIN
     };
 
 app.use(cors(corsOptions));
-app.use(express.json({ limit: "10mb" }));
-app.use(express.urlencoded({ extended: true }));
+app.use(express.json({ limit: "64kb" }));
+app.use(express.urlencoded({ extended: true, limit: "64kb" }));
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {

@@ -65,15 +65,18 @@ export function AuthProvider({ children }) {
   };
 
   const logout = async () => {
+    let serverRevoked = false;
     try {
       if (localStorage.getItem(TOKEN_STORAGE_KEY)) {
         await logoutUser();
+        serverRevoked = true;
       }
     } catch {
       // Clear local session even if server logout fails/expired
     } finally {
       clearSession();
     }
+    return { serverRevoked };
   };
 
   return (

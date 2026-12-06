@@ -31,8 +31,12 @@ export default function SettingsPage() {
   }, [refreshUser]);
 
   const handleLogout = async () => {
-    await logout();
-    toast.info("Session revoked and signed out.");
+    const { serverRevoked } = await logout();
+    toast.info(
+      serverRevoked
+        ? "Session revoked and signed out."
+        : "Signed out locally, but the server could not confirm session revocation."
+    );
     navigate("/login", { replace: true });
   };
 

@@ -25,13 +25,16 @@ export async function getDocumentById(id) {
   return data;
 }
 
-export async function previewDocumentBlob(id) {
+export async function previewDocumentBlob(id, pageNumber = 1) {
   const response = await apiClient.get(`/api/documents/${id}/preview`, {
+    params: { page: pageNumber },
     responseType: "blob",
   });
   return {
     blob: response.data,
     contentType: response.headers["content-type"] || response.data.type,
+    pageNumber: Number(response.headers["x-preview-page"]) || pageNumber,
+    pageCount: Number(response.headers["x-preview-page-count"]) || 1,
     filename: extractFilenameFromDisposition(
       response.headers["content-disposition"],
       "document"

@@ -52,6 +52,8 @@ export async function accessShareLinkBlob(token, payload, fallbackName = "docume
   return {
     blob: response.data,
     contentType: response.headers["content-type"] || response.data.type,
+    pageNumber: Number(response.headers["x-preview-page"]) || payload.page || 1,
+    pageCount: Number(response.headers["x-preview-page-count"]) || 1,
     filename: extractFilenameFromDisposition(
       response.headers["content-disposition"],
       fallbackName

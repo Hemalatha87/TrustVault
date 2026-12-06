@@ -1,6 +1,7 @@
 const express = require("express");
 const { protect } = require("../middleware/authMiddleware");
 const { publicShareLinkLimiter } = require("../middleware/rateLimitMiddleware");
+const { noStore } = require("../middleware/noStoreMiddleware");
 const { getDocumentAccessHistory } = require("../controllers/documentController");
 const {
   shareWithUser,
@@ -16,11 +17,11 @@ const {
 const router = express.Router();
 
 // Public rate-limited sharing link endpoints
-router.get("/link/:token", publicShareLinkLimiter, getShareLinkInfo);
-router.post("/link/:token/access", publicShareLinkLimiter, accessShareLink);
+router.get("/link/:token", noStore, publicShareLinkLimiter, getShareLinkInfo);
+router.post("/link/:token/access", noStore, publicShareLinkLimiter, accessShareLink);
 
 // Protected authenticated sharing management endpoints
-router.use(protect);
+router.use(noStore, protect);
 
 router.post("/", shareWithUser);
 router.post("/link", createShareLink);

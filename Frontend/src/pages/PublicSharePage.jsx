@@ -7,6 +7,8 @@ import {
   Download,
   Clock,
   ShieldAlert,
+  ChevronLeft,
+  ChevronRight,
   Sun,
   Moon,
   FileText,
@@ -36,6 +38,8 @@ export default function PublicSharePage() {
   const [accessing, setAccessing] = useState(false);
   const [accessError, setAccessError] = useState("");
   const [previewUrl, setPreviewUrl] = useState("");
+  const [previewPage, setPreviewPage] = useState(1);
+  const [previewPageCount, setPreviewPageCount] = useState(1);
   const [unlocked, setUnlocked] = useState(false);
 
   const fetchLinkMetadata = useCallback(async () => {
@@ -65,13 +69,14 @@ export default function PublicSharePage() {
     };
   }, [fetchLinkMetadata]);
 
-  const handleAccess = async (action = "view") => {
+  const handleAccess = async (action = "view", pageNumber = 1) => {
     if (!shareInfo) return;
     setAccessing(true);
     setAccessError("");
 
     try {
       const payload = { action };
+      if (action === "view") payload.page = pageNumber;
       if (shareInfo.passwordProtected) {
         payload.password = password;
       }
@@ -87,17 +92,13 @@ export default function PublicSharePage() {
         toast.success("Decrypted document downloaded.");
       } else {
         setUnlocked(true);
-        const cat = getFileCategory(
-          shareInfo.document?.mimeType,
-          shareInfo.document?.originalName
-        );
-        if (cat === "pdf" || cat === "image") {
-          const objUrl = URL.createObjectURL(res.blob);
-          setPreviewUrl((prev) => {
-            if (prev) URL.revokeObjectURL(prev);
-            return objUrl;
-          });
-        }
+        const objUrl = URL.createObjectURL(res.blob);
+        setPreviewUrl((prev) => {
+          if (prev) URL.revokeObjectURL(prev);
+          return objUrl;
+        });
+        setPreviewPage(res.pageNumber);
+        setPreviewPageCount(res.pageCount);
       }
     } catch (err) {
       const msg = await extractApiError(err, "Unable to access shared document.");
@@ -107,6 +108,8 @@ export default function PublicSharePage() {
       setAccessing(false);
     }
   };
+
+  const handlePreviewPageChange = (pageNumber) => handleAccess("view", pageNumber);
 
   const doc = shareInfo?.document;
   const category = doc ? getFileCategory(doc.mimeType, doc.originalName) : "other";
@@ -280,24 +283,43 @@ export default function PublicSharePage() {
               )}
             </div>
 
-            {/* Decrypted Preview Container */}
-            {unlocked && category === "pdf" && previewUrl && (
+            {/* Secure Raster Preview Container */}
+            {unlocked && previewUrl && (
               <div className="glass-card overflow-hidden rounded-2xl">
-                <iframe
-                  src={previewUrl}
-                  title={doc?.originalName}
-                  className="h-[75vh] w-full border-0 bg-white"
-                />
-              </div>
-            )}
-
-            {unlocked && category === "image" && previewUrl && (
-              <div className="glass-card flex items-center justify-center overflow-hidden rounded-2xl p-6">
-                <img
-                  src={previewUrl}
-                  alt={doc?.originalName}
-                  className="max-h-[70vh] rounded-lg object-contain shadow-lg"
-                />
+                {previewPageCount > 1 && (
+                  <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 dark:border-slate-800">
+                    <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                      Page {previewPage} of {previewPageCount}
+                    </span>
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => handlePreviewPageChange(previewPage - 1)}
+                        disabled={accessing || previewPage <= 1}
+                        aria-label="Previous preview page"
+                        className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        <ChevronLeft className="h-4 w-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handlePreviewPageChange(previewPage + 1)}
+                        disabled={accessing || previewPage >= previewPageCount}
+                        aria-label="Next preview page"
+                        className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
+                      >
+                        <ChevronRight className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                )}
+                <div className="flex max-h-[75vh] min-h-[320px] items-center justify-center overflow-auto bg-slate-100/70 p-4 dark:bg-slate-950/70">
+                  <img
+                    src={previewUrl}
+                    alt={`${doc?.originalName} preview page ${previewPage}`}
+                    className="max-h-[70vh] max-w-full rounded-lg object-contain shadow-lg"
+                  />
+                </div>
               </div>
             )}
 
@@ -305,12 +327,12 @@ export default function PublicSharePage() {
               <div className="glass-card flex flex-col items-center justify-center rounded-2xl px-6 py-12 text-center">
                 <FileText className="mb-3 h-10 w-10 text-blue-500" />
                 <p className="text-sm font-semibold text-slate-900 dark:text-white">
-                  Word document decrypted successfully
+                  Secure Word document preview
                 </p>
                 <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                   {canDownload
-                    ? "Browsers cannot preview DOC/DOCX inline. Click Download above to save the file."
-                    : "This sharing link is configured as viewer-only."}
+                    ? "This page is a watermarked preview. Download access is available for this link."
+                    : "This link grants preview access only."}
                 </p>
               </div>
             )}

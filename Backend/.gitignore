@@ -7,3 +7,5 @@ npm-debug.log*
 Backend/.env
 Backend/storage/
 storage/
+
+private-previews/

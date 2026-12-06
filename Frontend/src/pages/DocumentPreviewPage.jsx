@@ -8,6 +8,8 @@ import {
   Lock,
   ZoomIn,
   ZoomOut,
+  ChevronLeft,
+  ChevronRight,
   FileText,
   ShieldAlert,
 } from "lucide-react";
@@ -36,8 +38,22 @@ export default function DocumentPreviewPage() {
   const [docMeta, setDocMeta] = useState(null);
   const [accessRole, setAccessRole] = useState("viewer");
   const [previewUrl, setPreviewUrl] = useState("");
+  const [previewPage, setPreviewPage] = useState(1);
+  const [previewPageCount, setPreviewPageCount] = useState(1);
+  const [previewPageLoading, setPreviewPageLoading] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [downloading, setDownloading] = useState(false);
+
+  const loadPreviewPage = useCallback(async (pageNumber, documentId = id) => {
+    const blobRes = await previewDocumentBlob(documentId, pageNumber);
+    const objUrl = URL.createObjectURL(blobRes.blob);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return objUrl;
+    });
+    setPreviewPage(blobRes.pageNumber);
+    setPreviewPageCount(blobRes.pageCount);
+  }, [id]);
 
   const loadDocument = useCallback(async () => {
     setLoading(true);
@@ -47,26 +63,24 @@ export default function DocumentPreviewPage() {
       setDocMeta(metaRes.document);
       setAccessRole(metaRes.accessRole);
 
-      const category = getFileCategory(
-        metaRes.document.mimeType,
-        metaRes.document.originalName
-      );
-
-      // Load decrypted Blob for preview (also logs a 'view' access history entry)
-      const blobRes = await previewDocumentBlob(id);
-      if (category === "pdf" || category === "image") {
-        const objUrl = URL.createObjectURL(blobRes.blob);
-        setPreviewUrl((prev) => {
-          if (prev) URL.revokeObjectURL(prev);
-          return objUrl;
-        });
-      }
+      await loadPreviewPage(1, id);
     } catch (err) {
       setError(await extractApiError(err, "Unable to decrypt or load this document."));
     } finally {
       setLoading(false);
     }
-  }, [id]);
+  }, [id, loadPreviewPage]);
+
+  const handlePreviewPageChange = async (pageNumber) => {
+    setPreviewPageLoading(true);
+    try {
+      await loadPreviewPage(pageNumber);
+    } catch (err) {
+      toast.error(await extractApiError(err, "Unable to load this preview page."));
+    } finally {
+      setPreviewPageLoading(false);
+    }
+  };
 
   useEffect(() => {
     loadDocument();
@@ -171,7 +185,7 @@ export default function DocumentPreviewPage() {
       {loading ? (
         <div className="glass-card flex h-[540px] animate-pulse items-center justify-center rounded-2xl">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
-            Decrypting document with AES-256-GCM...
+            Generating secure, watermarked preview...
           </p>
         </div>
       ) : error ? (
@@ -180,43 +194,64 @@ export default function DocumentPreviewPage() {
           message={error}
           onRetry={loadDocument}
         />
-      ) : category === "pdf" && previewUrl ? (
-        <div className="glass-card overflow-hidden rounded-2xl">
-          <iframe
-            src={previewUrl}
-            title={docMeta.originalName}
-            className="h-[75vh] w-full border-0 bg-white"
-          />
-        </div>
-      ) : category === "image" && previewUrl ? (
+      ) : previewUrl ? (
         <div className="glass-card overflow-hidden rounded-2xl">
           <div className="flex items-center justify-between border-b border-slate-200/80 px-4 py-2.5 dark:border-slate-800">
             <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-              Image Preview ({Math.round(zoom * 100)}%)
+              {category === "image" ? `Image Preview (${Math.round(zoom * 100)}%)` : "Secure Preview"}
+              {previewPageCount > 1 && ` • Page ${previewPage} of ${previewPageCount}`}
             </span>
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
-                className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <ZoomOut className="h-4 w-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setZoom((z) => Math.min(2.5, z + 0.25))}
-                className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                <ZoomIn className="h-4 w-4" />
-              </button>
+              {previewPageCount > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => handlePreviewPageChange(previewPage - 1)}
+                    disabled={previewPageLoading || previewPage <= 1}
+                    aria-label="Previous preview page"
+                    className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handlePreviewPageChange(previewPage + 1)}
+                    disabled={previewPageLoading || previewPage >= previewPageCount}
+                    aria-label="Next preview page"
+                    className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 disabled:opacity-40 dark:text-slate-300 dark:hover:bg-slate-800"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </>
+              )}
+              {category === "image" && (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))}
+                    className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    aria-label="Zoom out"
+                  >
+                    <ZoomOut className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setZoom((z) => Math.min(2.5, z + 0.25))}
+                    className="rounded-lg p-1.5 text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+                    aria-label="Zoom in"
+                  >
+                    <ZoomIn className="h-4 w-4" />
+                  </button>
+                </>
+              )}
             </div>
           </div>
-          <div className="flex max-h-[75vh] items-center justify-center overflow-auto bg-slate-100/70 p-6 dark:bg-slate-950/70">
+          <div className="flex max-h-[75vh] min-h-[320px] items-center justify-center overflow-auto bg-slate-100/70 p-4 dark:bg-slate-950/70">
             <img
               src={previewUrl}
-              alt={docMeta.originalName}
-              style={{ transform: `scale(${zoom})` }}
-              className="max-h-[65vh] rounded-lg object-contain shadow-lg transition-transform duration-150"
+              alt={`${docMeta.originalName} preview page ${previewPage}`}
+              style={category === "image" ? { transform: `scale(${zoom})` } : undefined}
+              className="max-h-[70vh] max-w-full rounded-lg object-contain shadow-lg transition-transform duration-150"
             />
           </div>
         </div>
@@ -226,11 +261,10 @@ export default function DocumentPreviewPage() {
             <FileText className="h-7 w-7" />
           </div>
           <h3 className="text-base font-bold text-slate-900 dark:text-white">
-            Inline preview unavailable for Word documents
+            Secure preview unavailable
           </h3>
           <p className="mt-1.5 max-w-md text-sm text-slate-500 dark:text-slate-400">
-            Your file was decrypted and verified successfully, but browsers cannot render
-            DOC/DOCX binaries inline.
+            This document could not be rendered as a secure preview.
           </p>
           {canDownload && (
             <button

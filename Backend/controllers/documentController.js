@@ -7,6 +7,10 @@ const {
   readAndDecryptFile,
   deleteStoredFile,
 } = require("../services/encryptionService");
+const {
+  getDocumentPreviewPage,
+  deleteDocumentPreviews,
+} = require("../services/previewService");
 
 /**
  * Builds a safe Content-Disposition header value that avoids header injection.
@@ -81,6 +85,47 @@ async function serveAuthorizedDocument(req, res, next, action) {
 
     const { document, visitorType, share } = authResult;
 
+    if (action === "view") {
+      const rawPage = req.query.page;
+      if (rawPage !== undefined && (typeof rawPage !== "string" || !/^[1-9]\d*$/.test(rawPage))) {
+        return res.status(400).json({ success: false, message: "Invalid preview page number." });
+      }
+      const pageNumber = rawPage === undefined ? 1 : Number(rawPage);
+      const preview = await getDocumentPreviewPage({
+        document,
+        viewerKey: `user:${req.user._id}`,
+        identity: req.user.email || req.user.fullName || String(req.user._id),
+        pageNumber,
+        loadBuffer: () => readAndDecryptFile({
+          storedName: document.storedName,
+          encryptionAlgorithm: document.encryptionAlgorithm,
+          iv: document.iv,
+          salt: document.salt,
+          authenticationTag: document.authenticationTag,
+        }),
+      });
+
+      await AccessHistory.create({
+        document: document._id,
+        user: req.user._id,
+        visitorType,
+        action,
+        share: share ? share._id : null,
+      });
+
+      res.set({
+        "Content-Type": "image/png",
+        "Content-Length": preview.buffer.length,
+        "X-Preview-Page": String(preview.pageNumber),
+        "X-Preview-Page-Count": String(preview.pageCount),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store, no-cache, must-revalidate, private",
+        Pragma: "no-cache",
+        Expires: "0",
+      });
+      return res.status(200).send(preview.buffer);
+    }
+
     const decryptedBuffer = await readAndDecryptFile({
       storedName: document.storedName,
       encryptionAlgorithm: document.encryptionAlgorithm,
@@ -107,7 +152,9 @@ async function serveAuthorizedDocument(req, res, next, action) {
         disposition
       ),
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "no-store",
+      "Cache-Control": "no-store, no-cache, must-revalidate, private",
+      Pragma: "no-cache",
+      Expires: "0",
     });
 
     return res.status(200).send(decryptedBuffer);
@@ -292,6 +339,7 @@ async function deleteDocument(req, res, next) {
       });
     }
 
+    await deleteDocumentPreviews(document._id);
     await deleteStoredFile(document.storedName);
     await Share.deleteMany({ document: document._id });
     await AccessHistory.deleteMany({ document: document._id });

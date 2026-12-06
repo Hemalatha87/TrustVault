@@ -6,6 +6,7 @@ const User = require("../models/User");
 const Share = require("../models/Share");
 const AccessHistory = require("../models/AccessHistory");
 const { readAndDecryptFile } = require("../services/encryptionService");
+const { getDocumentPreviewPage } = require("../services/previewService");
 const { buildContentDisposition } = require("./documentController");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -522,6 +523,46 @@ async function accessShareLink(req, res, next) {
     }
 
     const doc = share.document;
+    if (action === "view") {
+      const rawPage = body.page;
+      if (rawPage !== undefined && (!Number.isInteger(rawPage) || rawPage < 1)) {
+        return res.status(400).json({ success: false, message: "Invalid preview page number." });
+      }
+      const preview = await getDocumentPreviewPage({
+        document: doc,
+        viewerKey: `public-share:${share._id}`,
+        identity: `Public link viewer • ${String(share._id).slice(-8)}`,
+        pageNumber: rawPage || 1,
+        loadBuffer: () => readAndDecryptFile({
+          storedName: doc.storedName,
+          encryptionAlgorithm: doc.encryptionAlgorithm,
+          iv: doc.iv,
+          salt: doc.salt,
+          authenticationTag: doc.authenticationTag,
+        }),
+      });
+
+      await AccessHistory.create({
+        document: doc._id,
+        user: null,
+        visitorType: "link_visitor",
+        action,
+        share: share._id,
+      });
+
+      res.set({
+        "Content-Type": "image/png",
+        "Content-Length": preview.buffer.length,
+        "X-Preview-Page": String(preview.pageNumber),
+        "X-Preview-Page-Count": String(preview.pageCount),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store, no-cache, must-revalidate, private",
+        Pragma: "no-cache",
+        Expires: "0",
+      });
+      return res.status(200).send(preview.buffer);
+    }
+
     const decryptedBuffer = await readAndDecryptFile({
       storedName: doc.storedName,
       encryptionAlgorithm: doc.encryptionAlgorithm,
@@ -545,7 +586,9 @@ async function accessShareLink(req, res, next) {
       "Content-Length": decryptedBuffer.length,
       "Content-Disposition": buildContentDisposition(doc.originalName, disposition),
       "X-Content-Type-Options": "nosniff",
-      "Cache-Control": "no-store",
+      "Cache-Control": "no-store, no-cache, must-revalidate, private",
+      Pragma: "no-cache",
+      Expires: "0",
     });
 
     return res.status(200).send(decryptedBuffer);

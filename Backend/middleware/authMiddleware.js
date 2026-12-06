@@ -1,30 +1,27 @@
 const jwt = require("jsonwebtoken");
+const crypto = require("crypto");
 const User = require("../models/User");
+const RevokedToken = require("../models/RevokedToken");
 
-// In-memory store for explicitly logged-out tokens until they expire.
-// Maps token string -> expiration timestamp in ms.
-const revokedTokens = new Map();
-
-function pruneExpiredRevokedTokens() {
-  const now = Date.now();
-  for (const [token, expiresAt] of revokedTokens.entries()) {
-    if (expiresAt <= now) {
-      revokedTokens.delete(token);
-    }
-  }
+function hashToken(token) {
+  return crypto.createHash("sha256").update(token).digest("hex");
 }
 
 /**
  * Marks a JWT as revoked until its natural expiration timestamp.
  */
 function revokeToken(token) {
-  pruneExpiredRevokedTokens();
   const decoded = jwt.decode(token);
-  const expiresAt =
-    decoded && typeof decoded.exp === "number"
-      ? decoded.exp * 1000
-      : Date.now() + 24 * 60 * 60 * 1000;
-  revokedTokens.set(token, expiresAt);
+  if (!decoded || typeof decoded.exp !== "number") {
+    throw new Error("Cannot revoke a token without an expiration time.");
+  }
+
+  const tokenHash = hashToken(token);
+  return RevokedToken.updateOne(
+    { tokenHash },
+    { $setOnInsert: { tokenHash, expiresAt: new Date(decoded.exp * 1000) } },
+    { upsert: true }
+  );
 }
 
 /**
@@ -57,20 +54,20 @@ async function protect(req, res, next) {
       });
     }
 
-    pruneExpiredRevokedTokens();
-    if (revokedTokens.has(token)) {
+    const secret = process.env.JWT_SECRET;
+    if (!secret) {
+      throw new Error("JWT_SECRET is not configured.");
+    }
+
+    const decoded = jwt.verify(token, secret, { algorithms: ["HS256"] });
+    const revoked = await RevokedToken.exists({ tokenHash: hashToken(token) });
+    if (revoked) {
       return res.status(401).json({
         success: false,
         message: "Token has been revoked. Please log in again.",
       });
     }
 
-    const secret = process.env.JWT_SECRET;
-    if (!secret) {
-      throw new Error("JWT_SECRET is not configured.");
-    }
-
-    const decoded = jwt.verify(token, secret);
     const user = await User.findById(decoded.id).select("-password");
 
     if (!user) {

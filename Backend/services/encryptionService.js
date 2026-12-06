@@ -93,9 +93,13 @@ function resolveSafeStoragePath(storedName) {
 /**
  * Encrypts a plaintext buffer with AES-256-GCM and writes ciphertext atomically to disk.
  */
-async function encryptAndSaveFile(plainBuffer) {
+async function encryptAndSaveFile(plainBuffer, { storedNamePrefix = "" } = {}) {
   ensureStorageDir();
   const masterKey = getMasterKey();
+
+  if (!/^[A-Za-z0-9_-]{0,160}$/.test(storedNamePrefix)) {
+    throw new DocumentStorageError("Invalid storage filename prefix.", 400);
+  }
 
   const iv = crypto.randomBytes(IV_LENGTH);
   const salt = crypto.randomBytes(SALT_LENGTH);
@@ -108,7 +112,7 @@ async function encryptAndSaveFile(plainBuffer) {
   ]);
   const authTag = cipher.getAuthTag();
 
-  const storedName = `${crypto.randomUUID()}.enc`;
+  const storedName = `${storedNamePrefix}${crypto.randomUUID()}.enc`;
   const finalPath = resolveSafeStoragePath(storedName);
   const tempPath = `${finalPath}.tmp`;
 

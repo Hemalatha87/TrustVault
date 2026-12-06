@@ -176,15 +176,19 @@ function getMe(req, res) {
  * POST /api/auth/logout
  * Revokes the current Bearer token and confirms logout.
  */
-function logout(req, res) {
-  if (req.token) {
-    revokeToken(req.token);
-  }
+async function logout(req, res, next) {
+  try {
+    if (req.token) {
+      await revokeToken(req.token);
+    }
 
-  return res.status(200).json({
-    success: true,
-    message: "Logged out successfully.",
-  });
+    return res.status(200).json({
+      success: true,
+      message: "Logged out successfully.",
+    });
+  } catch (error) {
+    next(error);
+  }
 }
 
 module.exports = {

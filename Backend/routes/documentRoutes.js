@@ -1,6 +1,8 @@
 const express = require("express");
 const { protect } = require("../middleware/authMiddleware");
 const { uploadAndValidateDocument } = require("../middleware/uploadMiddleware");
+const { noStore } = require("../middleware/noStoreMiddleware");
+const { previewRateLimiter } = require("../middleware/rateLimitMiddleware");
 const {
   uploadDocument,
   listDocuments,
@@ -13,11 +15,11 @@ const {
 
 const router = express.Router();
 
-router.use(protect);
+router.use(noStore, protect);
 
 router.post("/upload", uploadAndValidateDocument, uploadDocument);
 router.get("/", listDocuments);
-router.get("/:id/preview", previewDocument);
+router.get("/:id/preview", previewRateLimiter, previewDocument);
 router.get("/:id/download", downloadDocument);
 router.get("/:id/history", getDocumentAccessHistory);
 router.get("/:id", getDocumentById);
