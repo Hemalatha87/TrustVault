@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/shares/link/{{shareLinkToken}}/access"
+method: POST
+headers:
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "password": "LinkSecret123",
+      "action": "view"
+    }
+order: 17000

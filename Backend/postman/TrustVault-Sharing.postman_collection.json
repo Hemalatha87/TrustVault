@@ -1,0 +1,300 @@
+{
+  "info": {
+    "name": "TrustVault Sharing & Access Management API",
+    "_postman_id": "c3d4e5f6-7890-4abc-8def-777788889999",
+    "description": "Postman collection for testing TrustVault user-to-user sharing, secure sharing links, permissions, revocation, and access history.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:5000"
+    },
+    {
+      "key": "ownerToken",
+      "value": ""
+    },
+    {
+      "key": "recipientToken",
+      "value": ""
+    },
+    {
+      "key": "outsiderToken",
+      "value": ""
+    },
+    {
+      "key": "documentId",
+      "value": ""
+    },
+    {
+      "key": "recipientEmail",
+      "value": ""
+    },
+    {
+      "key": "userShareId",
+      "value": ""
+    },
+    {
+      "key": "linkShareId",
+      "value": ""
+    },
+    {
+      "key": "shareLinkToken",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "1. Share Document with Registered User (Viewer)",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "if (json.share && json.share.id) { pm.collectionVariables.set('userShareId', json.share.id); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"documentId\": \"{{documentId}}\",\n  \"recipientEmail\": \"{{recipientEmail}}\",\n  \"permission\": \"viewer\"\n}"
+        },
+        "url": "{{baseUrl}}/api/shares"
+      }
+    },
+    {
+      "name": "2. Share with Invalid / Unregistered Email (Expect 400/404)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"documentId\": \"{{documentId}}\",\n  \"recipientEmail\": \"nonexistent@example.com\",\n  \"permission\": \"viewer\"\n}"
+        },
+        "url": "{{baseUrl}}/api/shares"
+      }
+    },
+    {
+      "name": "3. Duplicate Active Share Prevention (Expect 409)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"documentId\": \"{{documentId}}\",\n  \"recipientEmail\": \"{{recipientEmail}}\",\n  \"permission\": \"viewer\"\n}"
+        },
+        "url": "{{baseUrl}}/api/shares"
+      }
+    },
+    {
+      "name": "4. Viewer Preview Shared Document (Expect 200)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{recipientToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/preview"
+      }
+    },
+    {
+      "name": "5. Viewer Attempt Download (Expect 403)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{recipientToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/download"
+      }
+    },
+    {
+      "name": "6. Update Share Permission to Downloader (Expect 200)",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"permission\": \"downloader\"\n}"
+        },
+        "url": "{{baseUrl}}/api/shares/{{userShareId}}/permission"
+      }
+    },
+    {
+      "name": "7. Downloader Download Shared Document (Expect 200)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{recipientToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/download"
+      }
+    },
+    {
+      "name": "8. Unauthorized Outsider Access Prevention (Expect 403)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{outsiderToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/preview"
+      }
+    },
+    {
+      "name": "9. List Sent Shares",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/shares/sent"
+      }
+    },
+    {
+      "name": "10. List Received Shares",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{recipientToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/shares/received"
+      }
+    },
+    {
+      "name": "11. Generate Password-Protected Secure Sharing Link",
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test('Status code is 201', function () { pm.response.to.have.status(201); });",
+              "const json = pm.response.json();",
+              "if (json.token) { pm.collectionVariables.set('shareLinkToken', json.token); }",
+              "if (json.share && json.share.id) { pm.collectionVariables.set('linkShareId', json.share.id); }"
+            ]
+          }
+        }
+      ],
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" },
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"documentId\": \"{{documentId}}\",\n  \"permission\": \"downloader\",\n  \"expiresInHours\": 24,\n  \"password\": \"LinkSecret123\"\n}"
+        },
+        "url": "{{baseUrl}}/api/shares/link"
+      }
+    },
+    {
+      "name": "12. Get Public Sharing Link Metadata",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": "{{baseUrl}}/api/shares/link/{{shareLinkToken}}"
+      }
+    },
+    {
+      "name": "13. Access Link with Incorrect Password (Expect 401)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"password\": \"WrongPassword\",\n  \"action\": \"view\"\n}"
+        },
+        "url": "{{baseUrl}}/api/shares/link/{{shareLinkToken}}/access"
+      }
+    },
+    {
+      "name": "14. Access Valid Link with Correct Password (Expect 200)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"password\": \"LinkSecret123\",\n  \"action\": \"download\"\n}"
+        },
+        "url": "{{baseUrl}}/api/shares/link/{{shareLinkToken}}/access"
+      }
+    },
+    {
+      "name": "15. View Document Access History (Owner)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/history"
+      }
+    },
+    {
+      "name": "16. Revoke Sharing Link (Expect 200)",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/shares/{{linkShareId}}"
+      }
+    },
+    {
+      "name": "17. Access Revoked Link (Expect 403)",
+      "request": {
+        "method": "POST",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" }
+        ],
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"password\": \"LinkSecret123\",\n  \"action\": \"view\"\n}"
+        },
+        "url": "{{baseUrl}}/api/shares/link/{{shareLinkToken}}/access"
+      }
+    },
+    {
+      "name": "18. Revoke Recipient Access (Expect 200)",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{ownerToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/shares/{{userShareId}}"
+      }
+    },
+    {
+      "name": "19. Verify Revoked Recipient Access Blocked (Expect 403)",
+      "request": {
+        "method": "GET",
+        "header": [
+          { "key": "Authorization", "value": "Bearer {{recipientToken}}" }
+        ],
+        "url": "{{baseUrl}}/api/documents/{{documentId}}/preview"
+      }
+    }
+  ]
+}

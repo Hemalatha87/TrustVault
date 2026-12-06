@@ -1,0 +1,7 @@
+$kind: collection
+description: Postman collection for testing TrustVault encrypted document upload, listing, download/decryption, and deletion.
+variables:
+  baseUrl: http://localhost:5000
+  userAToken: ""
+  userBToken: ""
+  documentId: ""

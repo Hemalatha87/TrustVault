@@ -1,0 +1,15 @@
+$kind: http-request
+url: "{{baseUrl}}/api/shares"
+method: POST
+headers:
+  Authorization: Bearer {{ownerToken}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "documentId": "{{documentId}}",
+      "recipientEmail": "{{recipientEmail}}",
+      "permission": "viewer"
+    }
+order: 3000

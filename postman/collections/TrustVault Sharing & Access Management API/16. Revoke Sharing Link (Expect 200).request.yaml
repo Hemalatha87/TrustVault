@@ -1,0 +1,6 @@
+$kind: http-request
+url: "{{baseUrl}}/api/shares/{{linkShareId}}"
+method: DELETE
+headers:
+  Authorization: Bearer {{ownerToken}}
+order: 16000

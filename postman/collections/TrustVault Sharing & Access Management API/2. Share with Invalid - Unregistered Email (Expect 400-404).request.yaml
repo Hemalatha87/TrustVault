@@ -1,0 +1,16 @@
+$kind: http-request
+name: 2. Share with Invalid / Unregistered Email (Expect 400/404)
+url: "{{baseUrl}}/api/shares"
+method: POST
+headers:
+  Authorization: Bearer {{ownerToken}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "documentId": "{{documentId}}",
+      "recipientEmail": "nonexistent@example.com",
+      "permission": "viewer"
+    }
+order: 2000

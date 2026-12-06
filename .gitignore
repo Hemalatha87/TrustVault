@@ -1,0 +1,22 @@
+# Environment variables
+.env
+.env.*
+!.env.example
+!**/.env.example
+
+# Dependencies
+**/node_modules/
+
+# Private encrypted document storage and uploads
+**/storage/
+uploads/
+
+# Logs and test coverage
+logs/
+coverage/
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db

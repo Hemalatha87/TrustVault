@@ -1,0 +1,19 @@
+$kind: http-request
+url: "{{baseUrl}}/api/documents/upload"
+method: POST
+headers:
+  Authorization: Bearer {{userAToken}}
+body:
+  type: formdata
+  content:
+    - type: file
+      key: file
+      src: ""
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 201', function () { pm.response.to.have.status(201); });
+      const json = pm.response.json();
+      if (json.document && json.document.id) { pm.collectionVariables.set('documentId', json.document.id); }
+    language: text/javascript
+order: 1000

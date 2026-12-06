@@ -1,0 +1,12 @@
+$kind: collection
+description: Postman collection for testing TrustVault user-to-user sharing, secure sharing links, permissions, revocation, and access history.
+variables:
+  baseUrl: http://localhost:5000
+  ownerToken: ""
+  recipientToken: ""
+  outsiderToken: ""
+  documentId: ""
+  recipientEmail: ""
+  userShareId: ""
+  linkShareId: ""
+  shareLinkToken: ""

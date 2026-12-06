@@ -1,0 +1,22 @@
+$kind: http-request
+url: "{{baseUrl}}/api/shares"
+method: POST
+headers:
+  Authorization: Bearer {{ownerToken}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "documentId": "{{documentId}}",
+      "recipientEmail": "{{recipientEmail}}",
+      "permission": "viewer"
+    }
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Status code is 201', function () { pm.response.to.have.status(201); });
+      const json = pm.response.json();
+      if (json.share && json.share.id) { pm.collectionVariables.set('userShareId', json.share.id); }
+    language: text/javascript
+order: 1000

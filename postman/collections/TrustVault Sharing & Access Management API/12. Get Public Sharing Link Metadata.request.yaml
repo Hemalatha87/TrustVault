@@ -1,0 +1,4 @@
+$kind: http-request
+url: "{{baseUrl}}/api/shares/link/{{shareLinkToken}}"
+method: GET
+order: 12000

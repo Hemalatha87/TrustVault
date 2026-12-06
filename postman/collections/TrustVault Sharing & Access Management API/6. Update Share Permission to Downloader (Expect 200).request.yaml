@@ -1,0 +1,13 @@
+$kind: http-request
+url: "{{baseUrl}}/api/shares/{{userShareId}}/permission"
+method: PATCH
+headers:
+  Authorization: Bearer {{ownerToken}}
+  Content-Type: application/json
+body:
+  type: text
+  content: |-
+    {
+      "permission": "downloader"
+    }
+order: 6000

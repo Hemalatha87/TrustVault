@@ -1,0 +1,7 @@
+$kind: http-request
+name: Get Current User Profile (/api/auth/me)
+url: "{{baseUrl}}/api/auth/me"
+method: GET
+headers:
+  Authorization: Bearer {{authToken}}
+order: 6000
