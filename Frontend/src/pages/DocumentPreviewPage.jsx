@@ -28,6 +28,7 @@ import {
 import { useToast } from "../context/ToastContext";
 import ErrorState from "../components/ErrorState";
 import { FileExtensionBadge } from "../components/FileBadge";
+import AccessCountdown, { isAccessExpired } from "../components/AccessCountdown";
 
 export default function DocumentPreviewPage() {
   const { id } = useParams();
@@ -43,9 +44,26 @@ export default function DocumentPreviewPage() {
   const [previewPageLoading, setPreviewPageLoading] = useState(false);
   const [zoom, setZoom] = useState(1);
   const [downloading, setDownloading] = useState(false);
+  const [accessExpired, setAccessExpired] = useState(false);
 
-  const loadPreviewPage = useCallback(async (pageNumber, documentId = id) => {
+  const expireAccess = useCallback(() => {
+    setAccessExpired(true);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return "";
+    });
+  }, []);
+
+  const loadPreviewPage = useCallback(async (pageNumber, documentId = id, expiresAt = null) => {
+    if (isAccessExpired(expiresAt)) {
+      expireAccess();
+      return;
+    }
     const blobRes = await previewDocumentBlob(documentId, pageNumber);
+    if (isAccessExpired(expiresAt)) {
+      expireAccess();
+      return;
+    }
     const objUrl = URL.createObjectURL(blobRes.blob);
     setPreviewUrl((prev) => {
       if (prev) URL.revokeObjectURL(prev);
@@ -53,28 +71,36 @@ export default function DocumentPreviewPage() {
     });
     setPreviewPage(blobRes.pageNumber);
     setPreviewPageCount(blobRes.pageCount);
-  }, [id]);
+  }, [expireAccess, id]);
 
   const loadDocument = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
       const metaRes = await getDocumentById(id);
-      setDocMeta(metaRes.document);
+      setDocMeta({ ...metaRes.document, expiresAt: metaRes.expiresAt });
       setAccessRole(metaRes.accessRole);
+      if (isAccessExpired(metaRes.expiresAt)) {
+        expireAccess();
+        return;
+      }
 
-      await loadPreviewPage(1, id);
+      await loadPreviewPage(1, id, metaRes.expiresAt);
     } catch (err) {
       setError(await extractApiError(err, "Unable to decrypt or load this document."));
     } finally {
       setLoading(false);
     }
-  }, [id, loadPreviewPage]);
+  }, [expireAccess, id, loadPreviewPage]);
 
   const handlePreviewPageChange = async (pageNumber) => {
+    if (accessExpired || isAccessExpired(docMeta?.expiresAt)) {
+      expireAccess();
+      return;
+    }
     setPreviewPageLoading(true);
     try {
-      await loadPreviewPage(pageNumber);
+      await loadPreviewPage(pageNumber, id, docMeta?.expiresAt);
     } catch (err) {
       toast.error(await extractApiError(err, "Unable to load this preview page."));
     } finally {
@@ -94,6 +120,10 @@ export default function DocumentPreviewPage() {
 
   const handleDownload = async () => {
     if (!docMeta) return;
+    if (accessExpired || isAccessExpired(docMeta.expiresAt)) {
+      expireAccess();
+      return;
+    }
     setDownloading(true);
     try {
       const { blob, filename } = await downloadDocumentBlob(
@@ -143,6 +173,9 @@ export default function DocumentPreviewPage() {
                   <Lock className="h-3 w-3" />
                   Access: {accessRole}
                 </span>
+                {docMeta.expiresAt && (
+                  <AccessCountdown expiresAt={docMeta.expiresAt} onExpire={expireAccess} />
+                )}
               </div>
             )}
           </div>
@@ -182,7 +215,17 @@ export default function DocumentPreviewPage() {
         )}
       </div>
 
-      {loading ? (
+      {accessExpired ? (
+        <div className="glass-card flex min-h-[360px] flex-col items-center justify-center rounded-2xl px-6 text-center animate-slide-up">
+          <div className="mb-4 flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600 dark:bg-amber-500/10 dark:text-amber-300">
+            <ShieldAlert className="h-7 w-7" />
+          </div>
+          <h2 className="text-xl font-bold text-slate-900 dark:text-white">Access Expired</h2>
+          <p className="mt-2 max-w-md text-sm text-slate-500 dark:text-slate-400">
+            This time-limited document access has ended. Ask the owner to share it again.
+          </p>
+        </div>
+      ) : loading ? (
         <div className="glass-card flex h-[540px] animate-pulse items-center justify-center rounded-2xl">
           <p className="text-sm font-medium text-slate-500 dark:text-slate-400">
             Generating secure, watermarked preview...

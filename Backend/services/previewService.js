@@ -21,6 +21,7 @@ const MAX_PREVIEW_PAGE_BYTES = 8 * 1024 * 1024;
 const MAX_PREVIEW_TOTAL_BYTES = 40 * 1024 * 1024;
 const PDF_RENDER_SCALE = 1.35;
 const OFFICE_PAGE = { width: 816, height: 1056, margin: 64, fontSize: 16, lineHeight: 23 };
+const RENDER_VERSION = "raster-v2";
 const inFlight = new Map();
 
 class PreviewGenerationError extends Error {
@@ -64,36 +65,31 @@ function escapeXml(value) {
     .replace(/'/g, "&apos;");
 }
 
-function watermarkText(identity) {
-  const prefix = (process.env.PREVIEW_WATERMARK_PREFIX || "TrustVault preview").slice(0, 80);
-  return `${prefix} • ${String(identity || "Authorized viewer").slice(0, 160)}`;
+function buildWatermarkSvg(width, height, identity, timestamp) {
+  const safeIdentity = escapeXml(String(identity || "Authorized viewer").slice(0, 160));
+  const safeTimestamp = escapeXml(String(timestamp || new Date().toISOString()).slice(0, 64));
+  const fontSize = Math.max(12, Math.min(19, Math.round(width / 65)));
+  return Buffer.from(
+    `<svg width="${width}" height="${height}" xmlns="http://www.w3.org/2000/svg"><defs><pattern id="watermark" width="440" height="190" patternUnits="userSpaceOnUse" patternTransform="rotate(-30)"><g fill="#111827" fill-opacity="0.22" font-family="sans-serif" font-size="${fontSize}" font-weight="700" text-anchor="middle"><text x="220" y="55">CONFIDENTIAL – TRUSTVAULT</text><text x="220" y="84">${safeIdentity}</text><text x="220" y="113">${safeTimestamp}</text></g></pattern></defs><rect width="100%" height="100%" fill="url(#watermark)"/></svg>`
+  );
 }
 
-function addCanvasWatermark(canvas, identity) {
-  const context = canvas.getContext("2d");
-  const label = watermarkText(identity);
-  context.save();
-  context.globalAlpha = 0.24;
-  context.fillStyle = "#111827";
-  context.font = "bold 16px sans-serif";
-  context.textAlign = "center";
-  context.textBaseline = "bottom";
-  context.fillText(label, canvas.width / 2, canvas.height - 18, canvas.width - 32);
-  context.restore();
-}
-
-function addImageWatermark(pngBuffer, identity) {
-  return sharp(pngBuffer).metadata().then(({ width, height }) => {
-    const label = escapeXml(watermarkText(identity));
-    const stripHeight = Math.min(height, 72, Math.max(48, Math.round(height * 0.06)));
-    const svg = Buffer.from(
-      `<svg width="${width}" height="${stripHeight}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#ffffff" fill-opacity="0.76"/><text x="50%" y="50%" dominant-baseline="middle" text-anchor="middle" font-family="sans-serif" font-size="${Math.max(12, Math.min(20, Math.round(width / 55)))}" font-weight="700" fill="#111827">${label}</text></svg>`
-    );
-    return sharp(pngBuffer)
-      .composite([{ input: svg, left: 0, top: Math.max(0, height - stripHeight) }])
-      .png()
-      .toBuffer();
-  });
+async function applyDynamicWatermark(pngBuffer, identity, timestamp = new Date().toISOString()) {
+  const { width, height, format } = await sharp(pngBuffer, {
+    limitInputPixels: 25_000_000,
+    failOn: "error",
+  }).metadata();
+  if (format !== "png" || !width || !height) {
+    throw new PreviewGenerationError("Invalid generated preview image.");
+  }
+  const watermarked = await sharp(pngBuffer)
+    .composite([{ input: buildWatermarkSvg(width, height, identity, timestamp), blend: "over" }])
+    .png()
+    .toBuffer();
+  if (watermarked.length > MAX_PREVIEW_PAGE_BYTES) {
+    throw new PreviewGenerationError("This preview page is too large to serve safely.");
+  }
+  return watermarked;
 }
 
 async function renderPdf(buffer, identity) {
@@ -129,7 +125,6 @@ async function renderPdf(buffer, identity) {
       const viewport = page.getViewport({ scale });
       const canvas = createCanvas(Math.ceil(viewport.width), Math.ceil(viewport.height));
       await page.render({ canvasContext: canvas.getContext("2d"), viewport }).promise;
-      addCanvasWatermark(canvas, identity);
       const renderedPage = canvas.toBuffer("image/png");
       totalBytes += renderedPage.length;
       if (renderedPage.length > MAX_PREVIEW_PAGE_BYTES || totalBytes > MAX_PREVIEW_TOTAL_BYTES) {
@@ -179,7 +174,6 @@ async function renderOfficeDocument(buffer, identity) {
     y = margin;
   };
   const savePage = () => {
-    addCanvasWatermark(canvas, identity);
     const renderedPage = canvas.toBuffer("image/png");
     totalBytes += renderedPage.length;
     if (renderedPage.length > MAX_PREVIEW_PAGE_BYTES || totalBytes > MAX_PREVIEW_TOTAL_BYTES) {
@@ -263,18 +257,17 @@ function validateDocxArchive(buffer) {
   });
 }
 
-async function renderImage(buffer, identity) {
+async function renderImage(buffer) {
   try {
     const png = await sharp(buffer, { limitInputPixels: 25_000_000, failOn: "error" })
       .rotate()
       .resize({ width: 1600, height: 2000, fit: "inside", withoutEnlargement: true })
       .png()
       .toBuffer();
-    const renderedPage = await addImageWatermark(png, identity);
-    if (renderedPage.length > MAX_PREVIEW_PAGE_BYTES) {
+    if (png.length > MAX_PREVIEW_PAGE_BYTES) {
       throw new PreviewGenerationError("This image is too large to preview safely.");
     }
-    return [renderedPage];
+    return [png];
   } catch {
     throw new PreviewGenerationError("This image could not be previewed safely.");
   }
@@ -385,7 +378,7 @@ async function getDocumentPreviewPage({
   safeDocumentDirectory(documentId);
   const cacheKey = crypto
     .createHash("sha256")
-    .update(`${viewerKey}|${identity}|${document.updatedAt?.toISOString?.() || ""}|${document.fileSize}|${document.originalName}`)
+    .update(`${RENDER_VERSION}|${viewerKey}|${document.updatedAt?.toISOString?.() || ""}|${document.fileSize}|${document.originalName}`)
     .digest("hex");
   const previewDirectory = safePreviewDirectory(documentId, cacheKey);
 
@@ -463,5 +456,7 @@ module.exports = {
   PREVIEW_ROOT,
   PreviewGenerationError,
   getDocumentPreviewPage,
+  applyDynamicWatermark,
+  buildWatermarkSvg,
   deleteDocumentPreviews,
 };

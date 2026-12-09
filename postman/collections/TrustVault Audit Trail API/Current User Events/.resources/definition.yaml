@@ -1,0 +1,3 @@
+$kind: collection
+description: GET /api/audit/me is available to any authenticated user. It returns that actor's events and the global chain verification result.
+order: 1000

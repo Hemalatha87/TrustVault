@@ -1,0 +1,59 @@
+$kind: http-example
+name: Login User
+request:
+  url: "{{baseUrl}}/api/auth/login"
+  method: POST
+  headers:
+    Content-Type: application/json
+  body:
+    type: json
+    content: |-
+      {
+        "email": "testuser2@example.com",
+        "password": "StrongPass123"
+      }
+response:
+  statusCode: 200
+  statusText: OK
+  headers:
+    Content-Security-Policy: "default-src 'self';base-uri 'self';font-src 'self' https: data:;form-action 'self';frame-ancestors 'self';img-src 'self' data:;object-src 'none';script-src 'self';script-src-attr 'none';style-src 'self' https: 'unsafe-inline';upgrade-insecure-requests"
+    Cross-Origin-Opener-Policy: same-origin
+    Cross-Origin-Resource-Policy: cross-origin
+    Origin-Agent-Cluster: ?1
+    Referrer-Policy: no-referrer
+    Strict-Transport-Security: max-age=31536000; includeSubDomains
+    X-Content-Type-Options: nosniff
+    X-DNS-Prefetch-Control: off
+    X-Download-Options: noopen
+    X-Frame-Options: SAMEORIGIN
+    X-Permitted-Cross-Domain-Policies: none
+    X-XSS-Protection: "0"
+    Access-Control-Allow-Origin: "*"
+    Access-Control-Expose-Headers: Content-Disposition,X-RateLimit-Limit,X-RateLimit-Remaining,Retry-After,X-Preview-Page,X-Preview-Page-Count
+    Cache-Control: no-store, no-cache, must-revalidate, private
+    Pragma: no-cache
+    Expires: "0"
+    X-RateLimit-Limit: "20"
+    X-RateLimit-Remaining: "18"
+    Content-Type: application/json; charset=utf-8
+    Content-Length: "434"
+    Date: Wed, 09 Dec 2026 13:22:44 GMT
+    Connection: keep-alive
+    Keep-Alive: timeout=5
+  body:
+    type: json
+    content: |-
+      {
+        "success": true,
+        "message": "Login successful.",
+        "token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpZCI6IjZiMTk0ZjUzYzIxNDg2YWYyYzc3MzBhMCIsInJvbGUiOiJ1c2VyIiwiaWF0IjoxNzk2ODIyNTY0LCJleHAiOjE3OTY5MDg5NjR9.Qbz8-bPFgcPGQSinDxn-Sue8mLsOFq0Hte_c0OtBV0U",
+        "user": {
+          "fullName": "Test User",
+          "email": "testuser2@example.com",
+          "role": "user",
+          "createdAt": "2026-12-09T12:53:39.452Z",
+          "updatedAt": "2026-12-09T12:53:39.452Z",
+          "id": "6b194f53c21486af2c7730a0"
+        }
+      }
+order: 4000

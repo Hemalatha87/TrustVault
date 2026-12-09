@@ -16,4 +16,5 @@ scripts:
       const json = pm.response.json();
       if (json.document && json.document.id) { pm.collectionVariables.set('documentId', json.document.id); }
     language: text/javascript
+examples: .resources/1. Upload Valid PDF.resources/examples
 order: 1000

@@ -4,7 +4,7 @@ method: POST
 headers:
   Content-Type: application/json
 body:
-  type: text
+  type: json
   content: |-
     {
       "fullName": "Test User",
@@ -12,4 +12,6 @@ body:
       "password": "StrongPass123",
       "confirmPassword": "StrongPass123"
     }
+auth:
+  type: noauth
 order: 3000

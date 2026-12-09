@@ -1,0 +1,269 @@
+{
+  "info": {
+    "name": "TrustVault Audit Trail API",
+    "_postman_id": "c8b17d2e-7c2e-4f12-9fb3-663f4011ac01",
+    "description": "G5 audit API checks. GET /me requires any valid authenticated user. Document audit history and verification require the document owner or an authenticated admin. These requests are definitions only; importing the collection does not execute them.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "noauth"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:5000", "type": "string" },
+    { "key": "ownerToken", "value": "", "type": "string", "description": "JWT for the user who owns documentId." },
+    { "key": "adminToken", "value": "", "type": "string", "description": "JWT for a user whose database role is admin." },
+    { "key": "outsiderToken", "value": "", "type": "string", "description": "JWT for a regular user who does not own documentId." },
+    { "key": "documentId", "value": "", "type": "string", "description": "MongoDB ObjectId of the owner's document, or a document with retained audit events." }
+  ],
+  "item": [
+    {
+      "name": "Current User Events",
+      "description": "GET /api/audit/me is available to any authenticated user. It returns that actor's events and the global chain verification result.",
+      "item": [
+        {
+          "name": "Get current user's audit events (owner token)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/me", "host": ["{{baseUrl}}"], "path": ["api", "audit", "me"] },
+            "description": "Positive case. Any valid user role is permitted; the owner token is used here as an example. Response: { success, verification, events }."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Returns HTTP 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns current actor events and chain verification', function () {",
+              "  pm.expect(body.success).to.eql(true);",
+              "  pm.expect(body.events).to.be.an('array');",
+              "  pm.expect(body).to.have.property('verification');",
+              "  pm.expect(body.verification.valid).to.be.a('boolean');",
+              "  pm.expect(body.verification.eventCount).to.be.a('number');",
+              "  pm.expect(body.verification.issues).to.be.an('array');",
+              "});",
+              "if (body.events.length > 0) {",
+              "  const event = body.events[0];",
+              "  pm.test('Audit events include the persisted chain fields', function () {",
+              "    ['actorId', 'actorType', 'action', 'timestamp', 'sequence', 'previousHash', 'eventHash'].forEach(function (key) { pm.expect(event).to.have.property(key); });",
+              "  });",
+              "}"
+            ] }
+          }]
+        },
+        {
+          "name": "Get current user's audit events (missing token - expect 401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/me", "host": ["{{baseUrl}}"], "path": ["api", "audit", "me"] },
+            "description": "Negative authentication case. The audit router applies JWT protect middleware to this route."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Rejects missing authentication with HTTP 401', function () { pm.response.to.have.status(401); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns the API error shape', function () { pm.expect(body.success).to.eql(false); pm.expect(body.message).to.be.a('string'); });"
+            ] }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Document Audit History",
+      "description": "GET /api/audit/documents/:id. The document owner or an authenticated admin may read the history. A non-owner regular user is denied.",
+      "item": [
+        {
+          "name": "Get document audit history (owner - expect 200)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/documents/{{documentId}}", "host": ["{{baseUrl}}"], "path": ["api", "audit", "documents", "{{documentId}}"] },
+            "description": "Positive owner case. Response: { success, verification, count, events }."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Returns HTTP 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns document events and verification', function () {",
+              "  pm.expect(body.success).to.eql(true);",
+              "  pm.expect(body.count).to.be.a('number');",
+              "  pm.expect(body.events).to.be.an('array');",
+              "  pm.expect(body.count).to.eql(body.events.length);",
+              "  pm.expect(body.verification.valid).to.be.a('boolean');",
+              "  pm.expect(body.verification.eventCount).to.be.a('number');",
+              "  pm.expect(body.verification.issues).to.be.an('array');",
+              "});",
+              "if (body.events.length > 0) {",
+              "  const event = body.events[0];",
+              "  pm.test('Document audit event contains chain fields', function () {",
+              "    ['actorId', 'actorType', 'action', 'documentId', 'timestamp', 'sequence', 'previousHash', 'eventHash'].forEach(function (key) { pm.expect(event).to.have.property(key); });",
+              "  });",
+              "}"
+            ] }
+          }]
+        },
+        {
+          "name": "Get document audit history (admin - expect 200)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/documents/{{documentId}}", "host": ["{{baseUrl}}"], "path": ["api", "audit", "documents", "{{documentId}}"] },
+            "description": "Positive admin case. The user's persisted role must be admin."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Admin can read document audit history', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns document history response shape', function () { pm.expect(body.success).to.eql(true); pm.expect(body.events).to.be.an('array'); pm.expect(body.count).to.eql(body.events.length); pm.expect(body.verification.valid).to.be.a('boolean'); });"
+            ] }
+          }]
+        },
+        {
+          "name": "Get document audit history (outsider - expect 403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{outsiderToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/documents/{{documentId}}", "host": ["{{baseUrl}}"], "path": ["api", "audit", "documents", "{{documentId}}"] },
+            "description": "Negative authorization case. Use a valid documentId that has a document or retained audit event, and a regular user who is neither its owner nor an admin."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Rejects a non-owner regular user with HTTP 403', function () { pm.response.to.have.status(403); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns the API error shape', function () { pm.expect(body.success).to.eql(false); pm.expect(body.message).to.be.a('string'); });"
+            ] }
+          }]
+        },
+        {
+          "name": "Get document audit history (invalid ID - expect 400)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/documents/not-an-object-id", "host": ["{{baseUrl}}"], "path": ["api", "audit", "documents", "not-an-object-id"] },
+            "description": "Negative input case. authorizeDocumentAudit validates the ObjectId before querying history."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Rejects malformed document ID with HTTP 400', function () { pm.response.to.have.status(400); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns the API error shape', function () { pm.expect(body.success).to.eql(false); pm.expect(body.message).to.be.a('string'); });"
+            ] }
+          }]
+        },
+        {
+          "name": "Get document audit history (missing token - expect 401)",
+          "request": {
+            "auth": { "type": "noauth" },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/documents/{{documentId}}", "host": ["{{baseUrl}}"], "path": ["api", "audit", "documents", "{{documentId}}"] },
+            "description": "Negative authentication case. protect middleware rejects the request before document ownership checks."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Rejects missing authentication with HTTP 401', function () { pm.response.to.have.status(401); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns the API error shape', function () { pm.expect(body.success).to.eql(false); pm.expect(body.message).to.be.a('string'); });"
+            ] }
+          }]
+        }
+      ]
+    },
+    {
+      "name": "Verify Document Audit Chain",
+      "description": "GET /api/audit/documents/:id/verify. The owner or an authenticated admin may request verification; an outsider is denied.",
+      "item": [
+        {
+          "name": "Verify document audit chain (owner - expect 200)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/documents/{{documentId}}/verify", "host": ["{{baseUrl}}"], "path": ["api", "audit", "documents", "{{documentId}}", "verify"] },
+            "description": "Positive owner case. Response: { success, verification, count }. verification contains valid, eventCount, and issues."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Returns HTTP 200', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns chain verification response', function () {",
+              "  pm.expect(body.success).to.eql(true);",
+              "  pm.expect(body.count).to.be.a('number');",
+              "  pm.expect(body.verification.valid).to.be.a('boolean');",
+              "  pm.expect(body.verification.eventCount).to.be.a('number');",
+              "  pm.expect(body.verification.issues).to.be.an('array');",
+              "});"
+            ] }
+          }]
+        },
+        {
+          "name": "Verify document audit chain (admin - expect 200)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{adminToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/documents/{{documentId}}/verify", "host": ["{{baseUrl}}"], "path": ["api", "audit", "documents", "{{documentId}}", "verify"] },
+            "description": "Positive admin case. The user's persisted role must be admin."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Admin can verify document audit history', function () { pm.response.to.have.status(200); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns verification fields', function () { pm.expect(body.success).to.eql(true); pm.expect(body.verification.valid).to.be.a('boolean'); pm.expect(body.verification.issues).to.be.an('array'); pm.expect(body.count).to.be.a('number'); });"
+            ] }
+          }]
+        },
+        {
+          "name": "Verify document audit chain (outsider - expect 403)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{outsiderToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/documents/{{documentId}}/verify", "host": ["{{baseUrl}}"], "path": ["api", "audit", "documents", "{{documentId}}", "verify"] },
+            "description": "Negative authorization case. Use an existing document audit history owned by another regular user."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Rejects a non-owner regular user with HTTP 403', function () { pm.response.to.have.status(403); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns the API error shape', function () { pm.expect(body.success).to.eql(false); pm.expect(body.message).to.be.a('string'); });"
+            ] }
+          }]
+        },
+        {
+          "name": "Verify document audit chain (invalid ID - expect 400)",
+          "request": {
+            "auth": { "type": "bearer", "bearer": [{ "key": "token", "value": "{{ownerToken}}", "type": "string" }] },
+            "method": "GET",
+            "header": [],
+            "url": { "raw": "{{baseUrl}}/api/audit/documents/not-an-object-id/verify", "host": ["{{baseUrl}}"], "path": ["api", "audit", "documents", "not-an-object-id", "verify"] },
+            "description": "Negative input case. The route calls the same ObjectId and ownership validation as document history."
+          },
+          "event": [{
+            "listen": "test",
+            "script": { "type": "text/javascript", "exec": [
+              "pm.test('Rejects malformed document ID with HTTP 400', function () { pm.response.to.have.status(400); });",
+              "const body = pm.response.json();",
+              "pm.test('Returns the API error shape', function () { pm.expect(body.success).to.eql(false); pm.expect(body.message).to.be.a('string'); });"
+            ] }
+          }]
+        }
+      ]
+    }
+  ]
+}

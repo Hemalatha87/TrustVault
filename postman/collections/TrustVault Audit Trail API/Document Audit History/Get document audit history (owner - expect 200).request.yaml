@@ -1,0 +1,30 @@
+$kind: http-request
+description: "Positive owner case. Response: { success, verification, count, events }."
+url: "{{baseUrl}}/api/audit/documents/{{documentId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{ownerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Returns HTTP 200', function () { pm.response.to.have.status(200); });
+      const body = pm.response.json();
+      pm.test('Returns document events and verification', function () {
+        pm.expect(body.success).to.eql(true);
+        pm.expect(body.count).to.be.a('number');
+        pm.expect(body.events).to.be.an('array');
+        pm.expect(body.count).to.eql(body.events.length);
+        pm.expect(body.verification.valid).to.be.a('boolean');
+        pm.expect(body.verification.eventCount).to.be.a('number');
+        pm.expect(body.verification.issues).to.be.an('array');
+      });
+      if (body.events.length > 0) {
+        const event = body.events[0];
+        pm.test('Document audit event contains chain fields', function () {
+          ['actorId', 'actorType', 'action', 'documentId', 'timestamp', 'sequence', 'previousHash', 'eventHash'].forEach(function (key) { pm.expect(event).to.have.property(key); });
+        });
+      }
+    language: text/javascript
+order: 1000

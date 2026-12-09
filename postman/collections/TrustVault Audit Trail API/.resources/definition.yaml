@@ -1,0 +1,8 @@
+$kind: collection
+description: G5 audit API checks. GET /me requires any valid authenticated user. Document audit history and verification require the document owner or an authenticated admin. These requests are definitions only; importing the collection does not execute them.
+variables:
+  baseUrl: http://localhost:5000
+  ownerToken: ""
+  adminToken: ""
+  outsiderToken: ""
+  documentId: ""

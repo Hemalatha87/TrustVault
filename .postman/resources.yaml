@@ -4,7 +4,6 @@ workspace:
 
 localResources:
   collections:
-    - ../Backend/postman/TrustVault Authentication API
     - ../Backend/postman/TrustVault Documents API
     - ../Backend/postman/TrustVault-Auth.postman_collection.json
     - ../Backend/postman/TrustVault-Documents.postman_collection.json
@@ -14,6 +13,7 @@ localResources:
 
 cloudResources:
   collections:
-    ../Backend/postman/TrustVault Authentication API: a7b4f5c1-8d2e-4c9a-9a3e-111122223333
     ../Backend/postman/TrustVault Documents API: b9c2d4e6-1234-4abc-9def-444455556666
     ../postman/collections/TrustVault Sharing & Access Management API: ecb30815-1fd0-4033-b727-9dde93fc9021
+    ../postman/collections/TrustVault Audit Trail API: 20081a84-d8f8-48e8-85e6-2328d67dda5c
+    ../postman/collections/TrustVault Authentication API: 3d81733e-687d-41c8-90ff-d589bfc042ee

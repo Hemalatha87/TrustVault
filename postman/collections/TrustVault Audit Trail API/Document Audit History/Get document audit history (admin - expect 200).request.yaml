@@ -1,0 +1,16 @@
+$kind: http-request
+description: Positive admin case. The user's persisted role must be admin.
+url: "{{baseUrl}}/api/audit/documents/{{documentId}}"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{adminToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Admin can read document audit history', function () { pm.response.to.have.status(200); });
+      const body = pm.response.json();
+      pm.test('Returns document history response shape', function () { pm.expect(body.success).to.eql(true); pm.expect(body.events).to.be.an('array'); pm.expect(body.count).to.eql(body.events.length); pm.expect(body.verification.valid).to.be.a('boolean'); });
+    language: text/javascript
+order: 2000

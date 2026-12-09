@@ -24,6 +24,15 @@ import {
 import { useTheme } from "../context/ThemeContext";
 import { useToast } from "../context/ToastContext";
 import { FileTypeIcon, FileExtensionBadge } from "../components/FileBadge";
+import AccessCountdown, { isAccessExpired } from "../components/AccessCountdown";
+
+function createPublicSessionId() {
+  if (globalThis.crypto?.randomUUID) return globalThis.crypto.randomUUID();
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (character) => {
+    const random = Math.floor(Math.random() * 16);
+    return (character === "x" ? random : (random & 0x3) | 0x8).toString(16);
+  });
+}
 
 export default function PublicSharePage() {
   const { token } = useParams();
@@ -41,6 +50,18 @@ export default function PublicSharePage() {
   const [previewPage, setPreviewPage] = useState(1);
   const [previewPageCount, setPreviewPageCount] = useState(1);
   const [unlocked, setUnlocked] = useState(false);
+  const [publicSessionId] = useState(createPublicSessionId);
+  const [accessExpired, setAccessExpired] = useState(false);
+
+  const expireAccess = useCallback((message = "This time-limited sharing link has expired.", status = 410) => {
+    if (status === 410) setAccessExpired(true);
+    setPreviewUrl((prev) => {
+      if (prev) URL.revokeObjectURL(prev);
+      return "";
+    });
+    setUnlocked(false);
+    setLinkError({ status, message });
+  }, []);
 
   const fetchLinkMetadata = useCallback(async () => {
     setLoading(true);
@@ -71,12 +92,19 @@ export default function PublicSharePage() {
 
   const handleAccess = async (action = "view", pageNumber = 1) => {
     if (!shareInfo) return;
+    if (isAccessExpired(shareInfo.expiresAt)) {
+      expireAccess();
+      return;
+    }
     setAccessing(true);
     setAccessError("");
 
     try {
       const payload = { action };
-      if (action === "view") payload.page = pageNumber;
+      if (action === "view") {
+        payload.page = pageNumber;
+        payload.sessionId = publicSessionId;
+      }
       if (shareInfo.passwordProtected) {
         payload.password = password;
       }
@@ -86,6 +114,10 @@ export default function PublicSharePage() {
         payload,
         shareInfo.document?.originalName
       );
+      if (isAccessExpired(shareInfo.expiresAt)) {
+        expireAccess();
+        return;
+      }
 
       if (action === "download") {
         triggerBlobDownload(res.blob, res.filename);
@@ -102,6 +134,10 @@ export default function PublicSharePage() {
       }
     } catch (err) {
       const msg = await extractApiError(err, "Unable to access shared document.");
+      if (err?.response?.status === 410 || err?.response?.status === 403) {
+        expireAccess(msg, err.response.status);
+        return;
+      }
       setAccessError(msg);
       toast.error(msg);
     } finally {
@@ -157,7 +193,7 @@ export default function PublicSharePage() {
             </div>
             <h1 className="text-xl font-bold text-slate-900 dark:text-white">
               {linkError.status === 410
-                ? "Sharing Link Expired"
+                ? accessExpired ? "Access Expired" : "Sharing Link Expired"
                 : linkError.status === 403
                   ? "Sharing Link Revoked"
                   : linkError.status === 429
@@ -199,6 +235,7 @@ export default function PublicSharePage() {
                             <Clock className="h-3.5 w-3.5" />
                             Expires {formatDate(shareInfo.expiresAt)}
                           </span>
+                          <AccessCountdown expiresAt={shareInfo.expiresAt} onExpire={expireAccess} />
                         </>
                       )}
                     </div>

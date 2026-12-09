@@ -1,20 +1,24 @@
 $kind: http-request
-url: "{{baseUrl}}/api/auth/login"
+url: "{{baseUrl}}/api/auth/register"
 method: POST
 headers:
   Content-Type: application/json
 body:
-  type: text
+  type: json
   content: |-
     {
+      "fullName": "Test User",
       "email": "testuser@example.com",
-      "password": "StrongPass123"
+      "password": "StrongPass123",
+      "confirmPassword": "StrongPass123"
     }
+auth:
+  type: noauth
 scripts:
   - type: afterResponse
     code: |-
-      pm.test('Status code is 200', function () { pm.response.to.have.status(200); });
+      pm.test('Status code is 201', function () { pm.response.to.have.status(201); });
       const json = pm.response.json();
       if (json.token) { pm.collectionVariables.set('authToken', json.token); }
     language: text/javascript
-order: 4000
+order: 2000

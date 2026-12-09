@@ -9,6 +9,8 @@ const { createCanvas } = require("@napi-rs/canvas");
 process.env.FILE_ENCRYPTION_KEY = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const {
   getDocumentPreviewPage,
+  applyDynamicWatermark,
+  buildWatermarkSvg,
   deleteDocumentPreviews,
   PREVIEW_ROOT,
 } = require("../services/previewService");
@@ -93,7 +95,7 @@ function makeZip(entries) {
   return Buffer.concat([...localParts, centralDirectory, end]);
 }
 
-test("PDF previews are generated as watermarked PNG pages", async () => {
+test("PDF preview cache is encrypted and each returned page gets a dynamic watermark", async () => {
   const document = {
     _id: new mongoose.Types.ObjectId(),
     originalName: "fixture.pdf",
@@ -105,20 +107,25 @@ test("PDF previews are generated as watermarked PNG pages", async () => {
   let encryptedPagePath;
 
   try {
-    const result = await getDocumentPreviewPage({
+    const baseResult = await getDocumentPreviewPage({
       buffer: source,
       document,
       viewerKey: "test-viewer",
       identity: "viewer@example.test",
       pageNumber: 1,
     });
-    const metadata = await sharp(result.buffer).metadata();
+    const timestamp = "2026-12-06T12:34:56.000Z";
+    const result = await applyDynamicWatermark(baseResult.buffer, "viewer@example.test", timestamp);
+    const metadata = await sharp(result).metadata();
 
-    assert.equal(result.pageCount, 1);
-    assert.equal(result.pageNumber, 1);
+    assert.equal(baseResult.pageCount, 1);
+    assert.equal(baseResult.pageNumber, 1);
     assert.equal(metadata.format, "png");
-    assert.ok(result.buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
-    assert.notDeepEqual(result.buffer, source);
+    assert.ok(result.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+    assert.notDeepEqual(result, baseResult.buffer);
+    assert.match(buildWatermarkSvg(metadata.width, metadata.height, "viewer@example.test", timestamp).toString(), /CONFIDENTIAL – TRUSTVAULT/);
+    assert.match(buildWatermarkSvg(metadata.width, metadata.height, "viewer@example.test", timestamp).toString(), /viewer@example\.test/);
+    assert.match(buildWatermarkSvg(metadata.width, metadata.height, "viewer@example.test", timestamp).toString(), /2026-12-06T12:34:56\.000Z/);
     const documentPreviewDirectory = path.join(PREVIEW_ROOT, String(document._id));
     const [cacheKey] = await fs.readdir(documentPreviewDirectory);
     const manifest = JSON.parse(await fs.readFile(
@@ -172,7 +179,7 @@ test("DOCX previews contain rendered text rather than the source archive", async
   }
 });
 
-test("image previews are transcoded to watermarked PNG renditions", async () => {
+test("image previews are transcoded and dynamically watermarked before serving", async () => {
   const document = {
     _id: new mongoose.Types.ObjectId(),
     originalName: "fixture.png",
@@ -180,20 +187,22 @@ test("image previews are transcoded to watermarked PNG renditions", async () => 
     fileSize: 128,
     updatedAt: new Date(),
   };
-  const canvas = createCanvas(40, 30);
-  canvas.getContext("2d").fillRect(0, 0, 40, 30);
+  const canvas = createCanvas(400, 300);
+  canvas.getContext("2d").fillStyle = "#ffffff";
+  canvas.getContext("2d").fillRect(0, 0, 400, 300);
   const source = canvas.toBuffer("image/png");
 
   try {
-    const result = await getDocumentPreviewPage({
+    const baseResult = await getDocumentPreviewPage({
       buffer: source,
       document,
       viewerKey: "test-image-viewer",
       identity: "image-viewer@example.test",
       pageNumber: 1,
     });
-    assert.equal((await sharp(result.buffer).metadata()).format, "png");
-    assert.notDeepEqual(result.buffer, source);
+    const result = await applyDynamicWatermark(baseResult.buffer, "image-viewer@example.test");
+    assert.equal((await sharp(result).metadata()).format, "png");
+    assert.notDeepEqual(result, baseResult.buffer);
   } finally {
     await deleteDocumentPreviews(document._id);
   }

@@ -1,0 +1,3 @@
+$kind: collection
+description: GET /api/audit/documents/:id. The document owner or an authenticated admin may read the history. A non-owner regular user is denied.
+order: 2000

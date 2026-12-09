@@ -3,4 +3,5 @@ url: "{{baseUrl}}/api/documents"
 method: GET
 headers:
   Authorization: Bearer {{userAToken}}
+examples: .resources/6. List Authenticated User Documents.resources/examples
 order: 6000

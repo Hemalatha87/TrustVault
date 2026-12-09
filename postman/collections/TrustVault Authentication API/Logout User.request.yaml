@@ -1,6 +1,8 @@
 $kind: http-request
 url: "{{baseUrl}}/api/auth/logout"
 method: POST
-headers:
-  Authorization: Bearer {{authToken}}
+auth:
+  type: bearer
+  credentials:
+    token: "{{authToken}}"
 order: 7000

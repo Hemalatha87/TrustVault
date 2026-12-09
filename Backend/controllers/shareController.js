@@ -5,8 +5,9 @@ const Document = require("../models/Document");
 const User = require("../models/User");
 const Share = require("../models/Share");
 const AccessHistory = require("../models/AccessHistory");
+const { recordAuditEvent } = require("../services/auditService");
 const { readAndDecryptFile } = require("../services/encryptionService");
-const { getDocumentPreviewPage } = require("../services/previewService");
+const { getDocumentPreviewPage, applyDynamicWatermark } = require("../services/previewService");
 const { buildContentDisposition } = require("./documentController");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -171,6 +172,17 @@ async function shareWithUser(req, res, next) {
       expiresAt: expResult.date,
     });
 
+    await recordAuditEvent({
+      actorId: req.user._id,
+      action: "SHARE",
+      documentId: document._id,
+      documentOwnerId: document.owner,
+      details: { shareId: share._id, permission, recipientId: recipient._id },
+    }).catch(async (error) => {
+      await Share.deleteOne({ _id: share._id });
+      throw error;
+    });
+
     await share.populate([
       { path: "document", select: "originalName mimeType fileSize createdAt" },
       { path: "recipient", select: "fullName email role" },
@@ -263,6 +275,17 @@ async function createShareLink(req, res, next) {
       expiresAt: expResult.date,
       passwordHash,
       hasPassword,
+    });
+
+    await recordAuditEvent({
+      actorId: req.user._id,
+      action: "SHARE",
+      documentId: document._id,
+      documentOwnerId: document.owner,
+      details: { shareId: share._id, permission, publicLink: true },
+    }).catch(async (error) => {
+      await Share.deleteOne({ _id: share._id });
+      throw error;
     });
 
     await share.populate("document", "originalName mimeType fileSize createdAt");
@@ -421,6 +444,20 @@ async function revokeShare(req, res, next) {
     share.isRevoked = true;
     await share.save();
 
+    try {
+      await recordAuditEvent({
+        actorId: req.user._id,
+        action: "REVOKE",
+        documentId: share.document,
+        documentOwnerId: share.owner,
+        details: { shareId: share._id },
+      });
+    } catch (error) {
+      share.isRevoked = false;
+      await share.save().catch(() => {});
+      throw error;
+    }
+
     return res.status(200).json({
       success: true,
       message: "Share access revoked successfully.",
@@ -523,15 +560,20 @@ async function accessShareLink(req, res, next) {
     }
 
     const doc = share.document;
+    const rawSessionId = typeof body.sessionId === "string" ? body.sessionId : "";
+    const sessionId = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rawSessionId)
+      ? rawSessionId
+      : crypto.randomUUID();
     if (action === "view") {
       const rawPage = body.page;
       if (rawPage !== undefined && (!Number.isInteger(rawPage) || rawPage < 1)) {
         return res.status(400).json({ success: false, message: "Invalid preview page number." });
       }
+      const identity = `Public session ${sessionId}`;
       const preview = await getDocumentPreviewPage({
         document: doc,
         viewerKey: `public-share:${share._id}`,
-        identity: `Public link viewer • ${String(share._id).slice(-8)}`,
+        identity,
         pageNumber: rawPage || 1,
         loadBuffer: () => readAndDecryptFile({
           storedName: doc.storedName,
@@ -541,18 +583,59 @@ async function accessShareLink(req, res, next) {
           authenticationTag: doc.authenticationTag,
         }),
       });
+      const finalResult = await findValidShareByToken(req.params.token, {
+        includePasswordHash: true,
+      });
+      if (finalResult.errorStatus) {
+        return res.status(finalResult.errorStatus).json({
+          success: false,
+          message: finalResult.errorMessage,
+        });
+      }
+      const finalShare = finalResult.share;
+      if (finalShare.hasPassword || finalShare.passwordHash) {
+        const candidatePassword = typeof body.password === "string" ? body.password : "";
+        if (!candidatePassword || !(await bcrypt.compare(candidatePassword, finalShare.passwordHash))) {
+          return res.status(401).json({ success: false, message: "Unable to validate link access." });
+        }
+      }
+      const watermarkedBuffer = await applyDynamicWatermark(
+        preview.buffer,
+        identity,
+        new Date().toISOString()
+      );
 
-      await AccessHistory.create({
+      const sendResult = await findValidShareByToken(req.params.token);
+      if (sendResult.errorStatus) {
+        return res.status(sendResult.errorStatus).json({
+          success: false,
+          message: sendResult.errorMessage,
+        });
+      }
+      const accessRecord = await AccessHistory.create({
         document: doc._id,
         user: null,
         visitorType: "link_visitor",
         action,
-        share: share._id,
+        share: sendResult.share._id,
       });
+      try {
+        await recordAuditEvent({
+          actorId: sessionId,
+          actorType: "public_link",
+          action: "VIEW",
+          documentId: doc._id,
+          documentOwnerId: sendResult.share.owner,
+          details: { shareId: sendResult.share._id, page: preview.pageNumber },
+        });
+      } catch (error) {
+        if (accessRecord?._id) await AccessHistory.deleteOne({ _id: accessRecord._id }).catch(() => {});
+        throw error;
+      }
 
       res.set({
         "Content-Type": "image/png",
-        "Content-Length": preview.buffer.length,
+        "Content-Length": watermarkedBuffer.length,
         "X-Preview-Page": String(preview.pageNumber),
         "X-Preview-Page-Count": String(preview.pageCount),
         "X-Content-Type-Options": "nosniff",
@@ -560,7 +643,7 @@ async function accessShareLink(req, res, next) {
         Pragma: "no-cache",
         Expires: "0",
       });
-      return res.status(200).send(preview.buffer);
+      return res.status(200).send(watermarkedBuffer);
     }
 
     const decryptedBuffer = await readAndDecryptFile({
@@ -571,13 +654,37 @@ async function accessShareLink(req, res, next) {
       authenticationTag: doc.authenticationTag,
     });
 
-    await AccessHistory.create({
+    const sendResult = await findValidShareByToken(req.params.token);
+    if (sendResult.errorStatus) {
+      return res.status(sendResult.errorStatus).json({
+        success: false,
+        message: sendResult.errorMessage,
+      });
+    }
+    if (action === "download" && sendResult.share.permission !== "downloader") {
+      return res.status(403).json({ success: false, message: "Download permission was revoked." });
+    }
+
+    const accessRecord = await AccessHistory.create({
       document: doc._id,
       user: null,
       visitorType: "link_visitor",
       action,
-      share: share._id,
+      share: sendResult.share._id,
     });
+    try {
+      await recordAuditEvent({
+        actorId: sessionId,
+        actorType: "public_link",
+        action: action.toUpperCase(),
+        documentId: doc._id,
+        documentOwnerId: sendResult.share.owner,
+        details: { shareId: sendResult.share._id },
+      });
+    } catch (error) {
+      if (accessRecord?._id) await AccessHistory.deleteOne({ _id: accessRecord._id }).catch(() => {});
+      throw error;
+    }
 
     const disposition = action === "download" ? "attachment" : "inline";
 

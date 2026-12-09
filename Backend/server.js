@@ -67,6 +67,7 @@ app.get("/api/health", (req, res) => {
 app.use("/api/auth", require("./routes/authRoutes"));
 app.use("/api/documents", require("./routes/documentRoutes"));
 app.use("/api/shares", require("./routes/shareRoutes"));
+app.use("/api/audit", require("./routes/auditRoutes"));
 
 // 404 handler
 app.use((req, res) => {

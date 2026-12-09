@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 const Document = require("../models/Document");
 const Share = require("../models/Share");
 const AccessHistory = require("../models/AccessHistory");
+const { recordAuditEvent } = require("../services/auditService");
 const {
   encryptAndSaveFile,
   readAndDecryptFile,
@@ -9,6 +10,7 @@ const {
 } = require("../services/encryptionService");
 const {
   getDocumentPreviewPage,
+  applyDynamicWatermark,
   deleteDocumentPreviews,
 } = require("../services/previewService");
 
@@ -104,18 +106,58 @@ async function serveAuthorizedDocument(req, res, next, action) {
           authenticationTag: document.authenticationTag,
         }),
       });
+      const finalAuthorization = await resolveAuthorizedDocument(
+        req.params.id,
+        req.user._id,
+        action
+      );
+      if (finalAuthorization.errorStatus) {
+        return res.status(finalAuthorization.errorStatus).json({
+          success: false,
+          message: finalAuthorization.errorMessage,
+        });
+      }
+      const watermarkedBuffer = await applyDynamicWatermark(
+        preview.buffer,
+        req.user.email || req.user.fullName || String(req.user._id),
+        new Date().toISOString()
+      );
 
-      await AccessHistory.create({
+      const sendAuthorization = await resolveAuthorizedDocument(
+        req.params.id,
+        req.user._id,
+        action
+      );
+      if (sendAuthorization.errorStatus) {
+        return res.status(sendAuthorization.errorStatus).json({
+          success: false,
+          message: sendAuthorization.errorMessage,
+        });
+      }
+
+      const accessRecord = await AccessHistory.create({
         document: document._id,
         user: req.user._id,
         visitorType,
         action,
-        share: share ? share._id : null,
+        share: sendAuthorization.share ? sendAuthorization.share._id : null,
       });
+      try {
+        await recordAuditEvent({
+          actorId: req.user._id,
+          action: "VIEW",
+          documentId: document._id,
+          documentOwnerId: document.owner,
+          details: { shareId: sendAuthorization.share?._id || null, page: preview.pageNumber },
+        });
+      } catch (error) {
+        if (accessRecord?._id) await AccessHistory.deleteOne({ _id: accessRecord._id }).catch(() => {});
+        throw error;
+      }
 
       res.set({
         "Content-Type": "image/png",
-        "Content-Length": preview.buffer.length,
+        "Content-Length": watermarkedBuffer.length,
         "X-Preview-Page": String(preview.pageNumber),
         "X-Preview-Page-Count": String(preview.pageCount),
         "X-Content-Type-Options": "nosniff",
@@ -123,7 +165,7 @@ async function serveAuthorizedDocument(req, res, next, action) {
         Pragma: "no-cache",
         Expires: "0",
       });
-      return res.status(200).send(preview.buffer);
+      return res.status(200).send(watermarkedBuffer);
     }
 
     const decryptedBuffer = await readAndDecryptFile({
@@ -134,13 +176,37 @@ async function serveAuthorizedDocument(req, res, next, action) {
       authenticationTag: document.authenticationTag,
     });
 
-    await AccessHistory.create({
+    const sendAuthorization = await resolveAuthorizedDocument(
+      req.params.id,
+      req.user._id,
+      action
+    );
+    if (sendAuthorization.errorStatus) {
+      return res.status(sendAuthorization.errorStatus).json({
+        success: false,
+        message: sendAuthorization.errorMessage,
+      });
+    }
+
+    const accessRecord = await AccessHistory.create({
       document: document._id,
       user: req.user._id,
       visitorType,
       action,
-      share: share ? share._id : null,
+      share: sendAuthorization.share ? sendAuthorization.share._id : null,
     });
+    try {
+      await recordAuditEvent({
+        actorId: req.user._id,
+        action: "DOWNLOAD",
+        documentId: document._id,
+        documentOwnerId: document.owner,
+        details: { shareId: sendAuthorization.share?._id || null },
+      });
+    } catch (error) {
+      if (accessRecord?._id) await AccessHistory.deleteOne({ _id: accessRecord._id }).catch(() => {});
+      throw error;
+    }
 
     const disposition = action === "download" ? "attachment" : "inline";
 
@@ -184,6 +250,19 @@ async function uploadDocument(req, res, next) {
       salt: encryptedMeta.salt,
       authenticationTag: encryptedMeta.authenticationTag,
     });
+
+    try {
+      await recordAuditEvent({
+        actorId: req.user._id,
+        action: "UPLOAD",
+        documentId: document._id,
+        documentOwnerId: document.owner,
+        details: { originalName: document.originalName, fileSize: document.fileSize },
+      });
+    } catch (auditError) {
+      await document.deleteOne().catch(() => {});
+      throw auditError;
+    }
 
     return res.status(201).json({
       success: true,
@@ -243,6 +322,7 @@ async function getDocumentById(req, res, next) {
     return res.status(200).json({
       success: true,
       accessRole: share ? share.permission : "owner",
+      expiresAt: share?.expiresAt || null,
       document,
     });
   } catch (error) {

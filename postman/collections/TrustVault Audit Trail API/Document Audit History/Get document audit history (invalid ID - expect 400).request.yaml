@@ -1,0 +1,16 @@
+$kind: http-request
+description: Negative input case. authorizeDocumentAudit validates the ObjectId before querying history.
+url: "{{baseUrl}}/api/audit/documents/not-an-object-id"
+method: GET
+auth:
+  type: bearer
+  credentials:
+    token: "{{ownerToken}}"
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Rejects malformed document ID with HTTP 400', function () { pm.response.to.have.status(400); });
+      const body = pm.response.json();
+      pm.test('Returns the API error shape', function () { pm.expect(body.success).to.eql(false); pm.expect(body.message).to.be.a('string'); });
+    language: text/javascript
+order: 4000

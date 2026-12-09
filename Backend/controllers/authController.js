@@ -1,6 +1,7 @@
 const jwt = require("jsonwebtoken");
 const User = require("../models/User");
 const { revokeToken } = require("../middleware/authMiddleware");
+const { recordAuditEvent } = require("../services/auditService");
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -149,6 +150,7 @@ async function login(req, res, next) {
     }
 
     const token = generateToken(user);
+    await recordAuditEvent({ actorId: user._id, action: "LOGIN" });
 
     return res.status(200).json({
       success: true,

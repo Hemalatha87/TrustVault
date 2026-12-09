@@ -1,0 +1,14 @@
+$kind: http-request
+description: Negative authentication case. protect middleware rejects the request before document ownership checks.
+url: "{{baseUrl}}/api/audit/documents/{{documentId}}"
+method: GET
+auth:
+  type: noauth
+scripts:
+  - type: afterResponse
+    code: |-
+      pm.test('Rejects missing authentication with HTTP 401', function () { pm.response.to.have.status(401); });
+      const body = pm.response.json();
+      pm.test('Returns the API error shape', function () { pm.expect(body.success).to.eql(false); pm.expect(body.message).to.be.a('string'); });
+    language: text/javascript
+order: 5000
